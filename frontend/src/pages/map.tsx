@@ -5,10 +5,11 @@ import { AssertionBadge, Async, Empty, PageHeader, SeverityBadge } from '@/compo
 import { EventTimeline } from '@/components/charts'
 import { DAYS, eventParams, FilterBar, Lifecycle, useFilters } from '@/components/events'
 import { Button, Card, CardBody, CardHeader, Select, Table, Td, Th } from '@/components/ui'
-import { GROUPS, RAMP, steps, WorldMap, type Selection } from '@/components/world-map'
+import { RAMP, steps, WorldMap, type Selection } from '@/components/world-map'
 import { useApi } from '@/lib/api'
 import { useFullScreen } from '@/lib/full-screen'
 import { country, CATEGORY, number, when, words } from '@/lib/format'
+import { GROUPS } from '@/lib/marks'
 import type { Category, MapData, TimelineRow } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -53,8 +54,8 @@ export default function ThreatMap() {
           <WorldMap className={full ? 'h-auto min-h-0 flex-1' : undefined} events={d?.events ?? []} points={d?.reference_points ?? {}} shading={shading} selected={selection?.country ?? null} onSelect={setSelection} />
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t px-4 py-3 text-[13px] text-muted">
             {GROUPS.map((g) => <span key={g.id} className="flex items-center gap-1.5"><span className="size-3 rounded-full" style={{ background: g.color }} />{g.label}</span>)}
-            <span className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-foreground text-[10px] font-semibold text-background">n</span>Several events</span>
-            <label className="flex items-center gap-2">Shading
+<span className="flex items-center gap-1.5"><span className="size-3.5 rounded-full p-[2.5px]" style={{ background: `conic-gradient(${GROUPS[0].color} 33%, ${GROUPS[1].color} 0 66%, ${GROUPS[2].color} 0)` }}><span className="block size-full rounded-full bg-card" /></span>Number of events and their mix</span>
+            <label className="flex items-center gap-2">Country color
               <Select className="w-48" value={shade} onChange={(e) => filters.set({ shade: e.target.value === 'events' ? '' : e.target.value })}>{SHADES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
             </label>
             {shading.size > 0 && (
