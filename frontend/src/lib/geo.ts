@@ -38,3 +38,30 @@ export function sidewaysScroll(e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaM
   if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return e.deltaX * unit
   return e.shiftKey ? e.deltaY * unit : 0
 }
+
+/** Height of a latitude on the map, from 0 at the top of the world to 1 at the bottom. */
+function mercator(lat: number): number {
+  return 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI)
+}
+const latitude = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI
+
+/** The map shows the part of the world where people live: from Cape Horn to the north of Greenland. */
+const NORTH = mercator(80)
+const SOUTH = mercator(-57)
+
+const worldSize = (zoom: number) => 512 * 2 ** zoom
+
+/** The widest zoom for a map of this size. The world fills it, and no country is visible twice. */
+export function widestZoom(width: number, height: number): number {
+  return Math.log2(Math.max(width, height / (SOUTH - NORTH), 1) / 512)
+}
+
+/** The closest latitude that keeps the empty areas around the poles out of view. Longitude has no limit. */
+export function keepInView(lat: number, zoom: number, height: number): number {
+  const half = height / worldSize(zoom) / 2
+  const y = mercator(Math.max(-85, Math.min(85, lat)))
+  const top = NORTH + half
+  const bottom = SOUTH - half
+  if (top >= bottom) return latitude((NORTH + SOUTH) / 2)
+  return y < top ? latitude(top) : y > bottom ? latitude(bottom) : lat
+}

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { outlines, sidewaysScroll, type Countries } from './geo'
+import { keepInView, outlines, sidewaysScroll, widestZoom, type Countries } from './geo'
 
 test('outlines leave out the cut at the date line and nothing else', () => {
   const world = JSON.parse(readFileSync('public/geo/countries.geojson', 'utf8')) as Countries
@@ -35,4 +35,14 @@ test('sideways scrolling is told apart from zooming', () => {
   expect(wheel(0, 100, { shiftKey: true })).toBe(100)
   expect(wheel(3, 0, { deltaMode: 1 })).toBe(60)
   expect(wheel(50, 0, { ctrlKey: true })).toBe(0)
+})
+
+test('the widest view fills the map without showing the world twice or the poles', () => {
+  for (const [w, h] of [[1918, 1007], [783, 522], [390, 600], [3440, 1300]] as const) {
+    const zoom = widestZoom(w, h)
+    expect(512 * 2 ** zoom).toBeGreaterThanOrEqual(w - 0.001)
+    expect(keepInView(-85, zoom, h)).toBeGreaterThan(-57)
+    expect(keepInView(85, zoom, h)).toBeLessThan(80)
+  }
+  expect(keepInView(20, 5, 600)).toBe(20)
 })
