@@ -1,3 +1,4 @@
+import { Maximize, Minimize } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { AssertionBadge, Async, Empty, PageHeader, SeverityBadge } from '@/components/common'
@@ -6,8 +7,10 @@ import { DAYS, eventParams, FilterBar, Lifecycle, useFilters } from '@/component
 import { Button, Card, CardBody, CardHeader, Select, Table, Td, Th } from '@/components/ui'
 import { GROUPS, RAMP, steps, WorldMap, type Selection } from '@/components/world-map'
 import { useApi } from '@/lib/api'
+import { useFullScreen } from '@/lib/full-screen'
 import { country, CATEGORY, number, when, words } from '@/lib/format'
 import type { Category, MapData, TimelineRow } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 type Shade = 'events' | 'affected' | 'origin_infrastructure' | 'targeted' | 'indicators'
 const SHADES: [Shade, string][] = [
@@ -22,6 +25,7 @@ const MAPPED: Category[] = ['outage', 'traffic_anomaly', 'bgp_hijack', 'bgp_leak
 export default function ThreatMap() {
   const filters = useFilters({ days: '30' })
   const [selection, setSelection] = useState<Selection | null>(null)
+  const [full, toggleFull] = useFullScreen()
   const params = eventParams(filters)
   const data = useApi<MapData>('/map', params)
   const timeline = useApi<TimelineRow[]>('/events/timeline', { ...params, located: true, bucket: filters.get('days') === '1' ? 'hour' : 'day' })
@@ -41,9 +45,12 @@ export default function ThreatMap() {
         Every position is a country, because that is the most the sources report. A marker sits inside the country and does not show an exact place or an attacker.
       </PageHeader>
       <FilterBar filters={filters} show={['category', 'severity', 'assertion', 'provider', 'country', 'ongoing', 'days']} categories={MAPPED} countries={[...names].sort((a, b) => a[1].localeCompare(b[1]))} />
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
-        <Card className="overflow-hidden">
-          <WorldMap events={d?.events ?? []} points={d?.reference_points ?? {}} shading={shading} selected={selection?.country ?? null} onSelect={setSelection} />
+      <div className={full ? 'fixed inset-0 z-40 flex flex-col bg-background lg:flex-row' : 'grid gap-4 xl:grid-cols-[1fr_22rem]'}>
+        <Card className={cn('relative flex flex-col overflow-hidden', full && 'min-h-0 flex-1 rounded-none border-0')}>
+          <Button size="sm" variant="outline" className="absolute top-2.5 left-2.5 z-10 bg-raised" onClick={toggleFull}>
+            {full ? <Minimize /> : <Maximize />}{full ? 'Exit full screen' : 'Full screen'}
+          </Button>
+          <WorldMap className={full ? 'h-auto min-h-0 flex-1' : undefined} events={d?.events ?? []} points={d?.reference_points ?? {}} shading={shading} selected={selection?.country ?? null} onSelect={setSelection} />
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t px-4 py-3 text-[13px] text-muted">
             {GROUPS.map((g) => <span key={g.id} className="flex items-center gap-1.5"><span className="size-3 rounded-full" style={{ background: g.color }} />{g.label}</span>)}
             <span className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-foreground text-[10px] font-semibold text-background">n</span>Several events</span>
@@ -57,7 +64,7 @@ export default function ThreatMap() {
             )}
           </div>
         </Card>
-        <Card className="flex max-h-[70vh] flex-col">
+        <Card className={cn('flex max-h-[70vh] flex-col', full && (selection ? 'max-h-[40vh] shrink-0 rounded-none lg:max-h-none lg:w-88' : 'hidden'))}>
           {selection ? (
             <>
               <CardHeader title={names.get(selection.country) ?? country(selection.country)} note={`${number(inCountry.length)} events in this selection`} action={<Button size="sm" variant="ghost" onClick={() => setSelection(null)}>Close</Button>} />

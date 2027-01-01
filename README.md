@@ -62,7 +62,7 @@ Keys stay in the backend. The browser never receives them.
 
 ## What it does
 
-- **Global Threat Map** with clusters, filters, country shading, a timeline and event details
+- **Global Threat Map** with clusters, filters, country shading, a timeline and event details. It opens in full screen and repeats endlessly when you drag or scroll sideways (Shift and the mouse wheel)
 - **Attack intelligence** for the network layer (L3/L4) and the application layer (L7)
 - **BGP intelligence**: possible hijacks, route leaks, RPKI state, a watch list followed live, and lookups by ASN or prefix
 - **Internet outages** with cause, extent and history

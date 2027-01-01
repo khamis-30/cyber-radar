@@ -1,9 +1,11 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { GeoJSONSource, Map as MapLibre, NavigationControl, setWorkerUrl, type ExpressionSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { Feature, Point } from 'geojson'
+import type { Feature } from 'geojson'
 import { useEffect, useRef, useState } from 'react'
+import { outlines, sidewaysScroll, type Countries } from '@/lib/geo'
 import type { Category, IntelEvent } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 setWorkerUrl(workerUrl)
 
@@ -24,17 +26,20 @@ interface Props {
   shading: Map<string, number>
   selected: string | null
   onSelect: (s: Selection) => void
+  className?: string
 }
+
+const EMPTY = { type: 'FeatureCollection' as const, features: [] }
 
 export function steps(shading: Map<string, number>): number[] {
   const max = Math.max(0, ...shading.values())
   return [...new Set([1, max ** 0.33, max ** 0.66, max].map((v) => Math.max(1, Math.round(v))))]
 }
 
-export function WorldMap({ events, points, shading, selected, onSelect }: Props) {
+export function WorldMap({ events, points, shading, selected, onSelect, className }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<MapLibre | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState('')
   const select = useRef(onSelect)
   select.current = onSelect
 
@@ -43,18 +48,19 @@ export function WorldMap({ events, points, shading, selected, onSelect }: Props)
     try {
       m = new MapLibre({
         container: box.current!,
-        center: [12, 22], zoom: 1.2, minZoom: 0.6, maxZoom: 6, attributionControl: false, renderWorldCopies: true,
+        center: [12, 22], zoom: 1.2, minZoom: 0, maxZoom: 6, attributionControl: false, renderWorldCopies: true,
         style: {
           version: 8,
           sources: {
-            countries: { type: 'geojson', data: '/geo/countries.geojson', promoteId: 'code', maxzoom: 8 },
-            events: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 34, clusterMaxZoom: 12, maxzoom: 14 },
+            countries: { type: 'geojson', data: EMPTY, maxzoom: 8 },
+            outlines: { type: 'geojson', data: EMPTY, maxzoom: 8 },
+            events: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 34, clusterMaxZoom: 12, maxzoom: 14 },
           },
           layers: [
             { id: 'sea', type: 'background', paint: { 'background-color': '#0a101c' } },
             { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': RAMP[0]! } },
-            { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#2c3c5a', 'line-width': 0.6 } },
-            { id: 'chosen', type: 'line', source: 'countries', filter: ['==', 'code', ''], paint: { 'line-color': '#e6ebf3', 'line-width': 1.6 } },
+            { id: 'borders', type: 'line', source: 'outlines', paint: { 'line-color': '#2c3c5a', 'line-width': 0.6 } },
+            { id: 'chosen', type: 'line', source: 'outlines', filter: ['==', 'code', ''], paint: { 'line-color': '#e6ebf3', 'line-width': 1.6 } },
             {
               id: 'clusters', type: 'circle', source: 'events', filter: ['has', 'point_count'],
               paint: { 'circle-color': '#e6ebf3', 'circle-stroke-color': '#0a101c', 'circle-stroke-width': 2, 'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'point_count']], 1, 11, 30, 26] },
@@ -72,13 +78,36 @@ export function WorldMap({ events, points, shading, selected, onSelect }: Props)
         },
       })
     } catch {
-      setFailed(true)
+      setFailed('This browser cannot draw the map because WebGL is off.')
       return
     }
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     m.dragRotate.disable()
     m.touchZoomRotate.disableRotation()
-    m.on('load', () => setMap(m))
+    const stop = new AbortController()
+    const world = fetch('/geo/countries.geojson', { signal: stop.signal }).then((r) => {
+      if (!r.ok) throw new Error('no map data')
+      return r.json() as Promise<Countries>
+    })
+    world.catch(() => !stop.signal.aborted && setFailed('The map data could not be loaded. Reload the page to try again.'))
+    m.on('load', () => {
+      setMap(m)
+      void world.then((countries) => {
+        if (stop.signal.aborted) return
+        m.getSource<GeoJSONSource>('countries')!.setData(countries)
+        m.getSource<GeoJSONSource>('outlines')!.setData(outlines(countries))
+      }, () => {})
+    })
+    // A wheel turns into zoom. Scrolling sideways, or with Shift, moves around the world instead.
+    const el = box.current!
+    const onWheel = (e: WheelEvent) => {
+      const by = sidewaysScroll(e)
+      if (!by) return
+      e.preventDefault()
+      e.stopPropagation()
+      m.panBy([by, 0], { duration: 0 })
+    }
+    el.addEventListener('wheel', onWheel, { capture: true, passive: false })
     m.on('click', (e) => {
       const marker = m.queryRenderedFeatures(e.point, { layers: ['clusters', 'single'] })[0]
       if (marker?.layer.id === 'single') {
@@ -88,8 +117,8 @@ export function WorldMap({ events, points, shading, selected, onSelect }: Props)
         void source.getClusterLeaves(Number(marker.properties.cluster_id), 500, 0).then((leaves) => {
           const countries = new Set(leaves.map((l) => String(l.properties?.country)))
           if (countries.size === 1) return select.current({ country: [...countries][0]!, ids: [...new Set(leaves.map((l) => String(l.properties?.id)))] })
-          const [lon, lat] = (marker.geometry as Point).coordinates as [number, number]
-          m.easeTo({ center: [lon, lat], zoom: Math.min(6, m.getZoom() + 1.6) })
+          // Zoom at the click, because the same cluster can be visible on several copies of the world.
+          m.easeTo({ around: e.lngLat, zoom: Math.min(6, m.getZoom() + 1.6) })
         })
       } else {
         const code = m.queryRenderedFeatures(e.point, { layers: ['land'] })[0]?.properties.code as string | undefined
@@ -101,6 +130,8 @@ export function WorldMap({ events, points, shading, selected, onSelect }: Props)
       m.on('mouseleave', layer, () => (m.getCanvas().style.cursor = ''))
     }
     return () => {
+      stop.abort()
+      el.removeEventListener('wheel', onWheel, { capture: true })
       setMap(null)
       m.remove()
     }
@@ -128,6 +159,11 @@ export function WorldMap({ events, points, shading, selected, onSelect }: Props)
     map?.setFilter('chosen', ['==', 'code', selected ?? ''])
   }, [map, selected])
 
-  if (failed) return <p className="p-8 text-center text-muted">This browser cannot draw the map because WebGL is off. The tables on this page show the same data.</p>
-  return <div ref={box} role="application" aria-label="World map of events by country" className="h-[58vh] min-h-80 w-full" />
+  if (failed) return <p className="p-8 text-center text-muted">{failed} The tables on this page show the same data.</p>
+  return (
+    // MapLibre adds its own class names to the inner element, so the changing ones stay outside it.
+    <div className={cn('grid h-[58vh] min-h-80 w-full', className)}>
+      <div ref={box} role="application" aria-label="World map of events by country. Drag or scroll sideways to go around the world" />
+    </div>
+  )
 }
