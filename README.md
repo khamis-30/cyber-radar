@@ -21,6 +21,7 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 **Windows PowerShell**
 
 ```powershell
+git clone https://github.com/khamis-30/cyber-radar.git
 cd cyber-radar
 copy .env.example .env
 docker compose up --build -d
@@ -30,6 +31,7 @@ docker compose logs migrate
 **macOS and Linux**
 
 ```bash
+git clone https://github.com/khamis-30/cyber-radar.git
 cd cyber-radar
 cp .env.example .env
 docker compose up --build -d
